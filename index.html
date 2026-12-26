@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>EXIF Remover — Offline Metadata Scrubber</title>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --surface: #161922;
+            --input: #1d212e;
+            --hover: #232838;
+            --border: #2a2f3e;
+            --border-hi: #3f4659;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+            --accent: #7c3aed;
+            /* 5.70:1 with #fff (WCAG AA pass) */
+            --accent-hi: #6d28d9;
+            /* 7.10:1 with #fff (WCAG AAA pass) */
+            --accent-txt: #a78bfa;
+            /* 6.45:1 on #161922 */
+            --ok: #34d399;
+            /* 9.13:1 on #161922 */
+            --warn: #fbbf24;
+            /* 10.52:1 on #161922 */
+            --err: #f87171;
+            /* 6.35:1 on #161922 */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .app {
+            max-width: 1060px;
+            margin: 0 auto;
+            padding: 24px 18px 56px;
+            display: grid;
+            gap: 20px;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .topbar h1 {
+            font-size: 1.45rem;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 0.9rem;
+            margin-top: 2px;
+        }
+
+        .badge-offline {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--ok);
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            display: grid;
+            gap: 16px;
+        }
+
+        /* Dropzone */
+        .dropzone {
+            border: 1.5px dashed var(--border-hi);
+            background: var(--input);
+            border-radius: 14px;
+            padding: 28px 18px;
+            text-align: center;
+            cursor: pointer;
+            display: grid;
+            gap: 6px;
+            justify-items: center;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .dropzone:hover,
+        .dropzone.dragover {
+            border-color: var(--accent-txt);
+            background: rgba(124, 58, 237, 0.12);
+        }
+
+        .dropzone-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            display: grid;
+            place-items: center;
+            color: var(--accent-txt);
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+
+        .dropzone strong {
+            font-size: 0.96rem;
+        }
+
+        .dropzone span {
+            color: var(--muted);
+            font-size: 0.84rem;
+        }
+
+        /* Controls */
+        .options-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px 20px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .toggles {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px 18px;
+            align-items: center;
+        }
+
+        .toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.86rem;
+            color: var(--text);
+            cursor: pointer;
+            min-height: 28px;
+        }
+
+        .toggle input {
+            width: 17px;
+            height: 17px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .mode-select {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.86rem;
+            color: var(--muted);
+        }
+
+        select {
+            min-height: 38px;
+            padding: 6px 10px;
+            background: var(--input);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font: inherit;
+            font-size: 0.86rem;
+        }
+
+        button {
+            font: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            min-height: 44px;
+            padding: 8px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        input:focus-visible,
+        select:focus-visible,
+        button:focus-visible,
+        .dropzone:focus-visible {
+            outline: 2px solid var(--accent-txt);
+            outline-offset: 2px;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #fff;
+            border: 1px solid transparent;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hi);
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--text);
+            border: 1px solid var(--border);
+            min-height: 38px;
+            padding: 6px 12px;
+            font-size: 0.84rem;
+        }
+
+        .btn-ghost:hover:not(:disabled) {
+            border-color: var(--border-hi);
+            background: var(--hover);
+        }
+
+        .btn-ghost.danger:hover:not(:disabled) {
+            border-color: var(--err);
+            color: var(--err);
+        }
+
+        .actions-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        /* Queue cards */
+        .queue {
+            display: grid;
+            gap: 14px;
+        }
+
+        .file-card {
+            background: var(--input);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px;
+            display: grid;
+            gap: 12px;
+        }
+
+        .file-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .file-name {
+            font-weight: 700;
+            font-size: 0.96rem;
+            word-break: break-word;
+        }
+
+        .file-meta {
+            font-size: 0.82rem;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .pill {
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 2px 9px;
+            border-radius: 999px;
+            border: 1px solid currentColor;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .pill.ok {
+            color: var(--ok);
+        }
+
+        .pill.warn {
+            color: var(--warn);
+        }
+
+        .pill.err {
+            color: var(--err);
+        }
+
+        .pill.info {
+            color: var(--accent-txt);
+        }
+
+        .diff-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .diff-box {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: grid;
+            gap: 6px;
+        }
+
+        .diff-box h3 {
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+        }
+
+        .kv-list {
+            display: grid;
+            gap: 3px;
+            font-size: 0.82rem;
+        }
+
+        .kv-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .kv-k {
+            color: var(--muted);
+        }
+
+        .kv-v {
+            text-align: right;
+            word-break: break-word;
+        }
+
+        .empty {
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.88rem;
+            padding: 12px;
+        }
+
+        .status {
+            font-size: 0.84rem;
+            color: var(--ok);
+            min-height: 1.2em;
+        }
+
+        .status.err {
+            color: var(--err);
+        }
+
+        @media (max-width: 720px) {
+            .diff-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Keep reduced-motion rule last so it wins the cascade */
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                transition: none !important;
+                animation: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <header class="topbar">
+            <div>
+                <h1>EXIF Remover</h1>
+                <p class="subtitle">Strip GPS location, camera tags, prompts, and hidden thumbnails before sharing.</p>
+            </div>
+            <span class="badge-offline"><span class="dot"></span> 100% offline · zero uploads</span>
+        </header>
+
+        <section class="panel" aria-label="Upload and scrubbing options">
+            <div class="dropzone" id="dropzone" tabindex="0" role="button"
+                aria-label="Drop or select photos to strip metadata">
+                <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,.heic,.heif" multiple hidden>
+                <div class="dropzone-icon">↑</div>
+                <strong>Drop photos here or click to browse</strong>
+                <span>JPEG, PNG, WebP (lossless binary scrub) · HEIC (Safari native re-encode only)</span>
+            </div>
+
+            <div class="options-grid">
+                <div class="mode-select">
+                    <label for="stripMode">Method</label>
+                    <select id="stripMode">
+                        <option value="lossless">Lossless binary strip (recommended)</option>
+                        <option value="canvas">Canvas re-encode (bakes pixels)</option>
+                    </select>
+                </div>
+
+                <div class="toggles">
+                    <label class="toggle">
+                        <input type="checkbox" id="keepOrientation" checked>
+                        <span>Keep orientation tag (JPEG)</span>
+                    </label>
+                    <label class="toggle">
+                        <input type="checkbox" id="keepIcc" checked>
+                        <span>Keep ICC color profile</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="actions-bar">
+                <span class="status" id="statusBar" role="status" aria-live="polite">Add one or more photos to inspect
+                    and scrub metadata.</span>
+                <div class="btn-group">
+                    <button type="button" class="btn-ghost danger" id="clearBtn" disabled>Clear queue</button>
+                    <button type="button" class="btn-primary" id="downloadAllBtn" disabled>Download all cleaned</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" aria-label="Processed photos">
+            <div id="queue" class="queue">
+                <p class="empty">No photos loaded yet. Select files above to compare before/after metadata.</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        (() => {
+            'use strict';
+
+            const MAX_SAFARI_CANVAS_PX = 16777216; // 4096 × 4096 iOS Safari hard cap
+            const $ = id => document.getElementById(id);
+
+            // OWASP-safe DOM helper: never assigns untrusted metadata strings to innerHTML
+            function el(tag, attrs = {}, ...children) {
+                const node = document.createElement(tag);
+                for (const [k, v] of Object.entries(attrs)) {
+                    if (v === null || v === undefined || v === false) continue;
+                    if (k === 'class') node.className = v;
+                    else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+                    else node.setAttribute(k, String(v));
+                }
+                for (const child of children.flat()) {
+                    if (child !== null && child !== undefined && child !== false) {
+                        node.appendChild(child instanceof Node ? child : document.createTextNode(String(child)));
+                    }
+                }
+                return node;
+            }
+
+            const ascii = (bytes, start, len) => {
+                let s = '';
+                for (let i = start; i < start + len && i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+                return s;
+            };
+
+            const fmtBytes = n => {
+                if (n < 1024) return `${n} B`;
+                if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+                return `${(n / 1048576).toFixed(2)} MB`;
+            };
+
+            const setStatus = (msg, isErr = false) => {
+                const s = $('statusBar');
+                s.textContent = msg;
+                s.className = isErr ? 'status err' : 'status';
+            };
+
+            // 1. Magic-byte format detection
+            function detectFormat(bytes) {
+                if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'jpeg';
+                if (bytes.length >= 8 &&
+                    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
+                    bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'png';
+                if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP') return 'webp';
+                if (bytes.length >= 12 && ascii(bytes, 4, 4) === 'ftyp') {
+                    const major = ascii(bytes, 8, 4).toLowerCase();
+                    const brands = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heim', 'heis']);
+                    if (brands.has(major)) return 'heic';
+                    if (major === 'avif' || major === 'avis') return 'avif';
+                }
+                return 'unknown';
+            }
+
+            // 2. Defensive TIFF / EXIF IFD reader
+            function parseTiffExif(tiffBytes) {
+                const info = { orientation: null, hasGps: false, hasThumbnail: false, tags: [] };
+                if (tiffBytes.length < 8) return info;
+
+                const dv = new DataView(tiffBytes.buffer, tiffBytes.byteOffset, tiffBytes.byteLength);
+                const endian = ascii(tiffBytes, 0, 2);
+                if (endian !== 'II' && endian !== 'MM') return info;
+                const le = endian === 'II';
+
+                if (dv.getUint16(2, le) !== 0x002A) return info;
+                const firstIfd = dv.getUint32(4, le);
+                const visited = new Set();
+
+                const readAscii = (valOff, count) => {
+                    if (count <= 0 || valOff < 0 || valOff + count > tiffBytes.length) return '';
+                    let s = '';
+                    const limit = Math.min(count, 128);
+                    for (let i = 0; i < limit; i++) {
+                        const c = tiffBytes[valOff + i];
+                        if (c === 0) break;
+                        if (c >= 32 && c < 127) s += String.fromCharCode(c);
+                    }
+                    return s.trim();
+                };
+
+                const readRationals = (valOff, count) => {
+                    const out = [];
+                    for (let i = 0; i < count; i++) {
+                        const p = valOff + i * 8;
+                        if (p + 8 > tiffBytes.length) return null;
+                        const num = dv.getUint32(p, le);
+                        const den = dv.getUint32(p + 4, le);
+                        out.push(den === 0 ? 0 : num / den);
+                    }
+                    return out;
+                };
+
+                const readIfd = (offset, label) => {
+                    if (!offset || offset + 2 > tiffBytes.length || visited.has(offset)) return 0;
+                    visited.add(offset);
+                    const count = Math.min(dv.getUint16(offset, le), 512);
+                    let gpsRefLat = 'N', gpsRefLon = 'E', gpsLat = null, gpsLon = null;
+
+                    for (let i = 0; i < count; i++) {
+                        const e = offset + 2 + i * 12;
+                        if (e + 12 > tiffBytes.length) break;
+                        const tag = dv.getUint16(e, le);
+                        const type = dv.getUint16(e + 2, le);
+                        const cnt = dv.getUint32(e + 4, le);
+                        const valField = e + 8;
+
+                        const typeSize = type === 1 || type === 2 ? 1 : type === 3 ? 2 : type === 4 ? 4 : type === 5 ? 8 : 1;
+                        const byteLen = cnt * typeSize;
+                        const dataOff = byteLen <= 4 ? valField : dv.getUint32(valField, le);
+
+                        if (label === 'IFD0') {
+                            if (tag === 0x0112 && type === 3) {
+                                info.orientation = dv.getUint16(valField, le);
+                                info.tags.push(['Orientation', String(info.orientation)]);
+                            } else if (tag === 0x010F && type === 2) {
+                                const v = readAscii(dataOff, cnt);
+                                if (v) info.tags.push(['Camera Make', v]);
+                            } else if (tag === 0x0110 && type === 2) {
+                                const v = readAscii(dataOff, cnt);
+                                if (v) info.tags.push(['Camera Model', v]);
+                            } else if (tag === 0x0131 && type === 2) {
+                                const v = readAscii(dataOff, cnt);
+                                if (v) info.tags.push(['Software', v]);
+                            } else if (tag === 0x0132 && type === 2) {
+                                const v = readAscii(dataOff, cnt);
+                                if (v) info.tags.push(['DateTime', v]);
+                            } else if (tag === 0x8769 && (type === 4 || type === 13)) {
+                                readIfd(dv.getUint32(valField, le), 'ExifIFD');
+                            } else if (tag === 0x8825 && (type === 4 || type === 13)) {
+                                info.hasGps = true;
+                                readIfd(dv.getUint32(valField, le), 'GPS');
+                            }
+                        } else if (label === 'ExifIFD') {
+                            if (tag === 0x9003 && type === 2) {
+                                const v = readAscii(dataOff, cnt);
+                                if (v) info.tags.push(['Captured', v]);
+                            }
+                        } else if (label === 'GPS') {
+                            if (tag === 0x0001 && type === 2) gpsRefLat = readAscii(dataOff, cnt) || 'N';
+                            else if (tag === 0x0002 && type === 5 && cnt === 3) gpsLat = readRationals(dataOff, 3);
+                            else if (tag === 0x0003 && type === 2) gpsRefLon = readAscii(dataOff, cnt) || 'E';
+                            else if (tag === 0x0004 && type === 5 && cnt === 3) gpsLon = readRationals(dataOff, 3);
+                        }
+                    }
+
+                    if (label === 'GPS' && gpsLat && gpsLon) {
+                        const toDec = (dms, ref) => {
+                            const d = dms[0] + dms[1] / 60 + dms[2] / 3600;
+                            return (ref === 'S' || ref === 'W' ? -d : d).toFixed(5);
+                        };
+                        info.tags.push(['GPS Coordinates', `${toDec(gpsLat, gpsRefLat)}, ${toDec(gpsLon, gpsRefLon)}`]);
+                    }
+
+                    const nextOffPos = offset + 2 + count * 12;
+                    if (nextOffPos + 4 <= tiffBytes.length) return dv.getUint32(nextOffPos, le);
+                    return 0;
+                };
+
+                const ifd1 = readIfd(firstIfd, 'IFD0');
+                if (ifd1 > 0 && ifd1 < tiffBytes.length) {
+                    info.hasThumbnail = true;
+                    info.tags.push(['Embedded Thumbnail', 'Present (IFD1)']);
+                }
+                return info;
+            }
+
+            // Build minimal 36-byte sanitized JPEG APP1 segment holding ONLY Orientation (0x0112)
+            function buildMinimalOrientationApp1(orientation) {
+                const buf = new Uint8Array(36);
+                const dv = new DataView(buf.buffer);
+                buf[0] = 0xFF; buf[1] = 0xE1;
+                dv.setUint16(2, 34, false); // length field = 32 payload + 2
+                buf.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], 4); // "Exif\0\0"
+                buf.set([0x4D, 0x4D], 10); // "MM" big-endian
+                dv.setUint16(12, 0x002A, false);
+                dv.setUint32(14, 8, false);
+                dv.setUint16(18, 1, false); // 1 entry
+                dv.setUint16(20, 0x0112, false); // Orientation tag
+                dv.setUint16(22, 3, false); // SHORT
+                dv.setUint32(24, 1, false); // count = 1
+                dv.setUint16(28, orientation & 0xFFFF, false);
+                dv.setUint16(30, 0, false);
+                dv.setUint32(32, 0, false); // next IFD = 0
+                return buf;
+            }
+
+            // 3. JPEG inspector & lossless stripper
+            function processJpeg(bytes, strip, opts) {
+                const segments = [];
+                let orientation = null;
+                let hasGps = false;
+                let hasThumbnail = false;
+                const foundTags = [];
+                const out = [bytes.subarray(0, 2)]; // SOI
+                let p = 2;
+                let insertedOrientation = false;
+
+                while (p < bytes.length) {
+                    if (bytes[p] !== 0xFF) break;
+                    while (p < bytes.length && bytes[p] === 0xFF) p++;
+                    if (p >= bytes.length) break;
+                    const marker = bytes[p++];
+
+                    if (marker === 0xD9) { // EOI
+                        if (p < bytes.length) {
+                            segments.push(`Trailing data (${fmtBytes(bytes.length - p)})`);
+                        }
+                        out.push(new Uint8Array([0xFF, 0xD9]));
+                        break;
+                    }
+
+                    if (marker === 0xD8 || (marker >= 0xD0 && marker <= 0xD7) || marker === 0x01) {
+                        out.push(new Uint8Array([0xFF, marker]));
+                        continue;
+                    }
+
+                    if (p + 2 > bytes.length) break;
+                    const len = (bytes[p] << 8) | bytes[p + 1];
+                    if (len < 2 || p + len > bytes.length) break;
+                    const segStart = p - 2;
+                    const payload = bytes.subarray(p + 2, p + len);
+                    p += len;
+
+                    if (marker === 0xDA) { // SOS — copy header + entropy scan with byte-stuffing awareness
+                        while (p < bytes.length - 1) {
+                            if (bytes[p] === 0xFF) {
+                                const next = bytes[p + 1];
+                                if (next === 0x00 || (next >= 0xD0 && next <= 0xD7)) {
+                                    p += 2;
+                                    continue;
+                                }
+                                if (next === 0xFF) { p++; continue; }
+                                break; // next real marker (progressive SOS or EOI)
+                            }
+                            p++;
+                        }
+                        out.push(bytes.subarray(segStart, p));
+                        continue;
+                    }
+
+                    if (marker === 0xE1) { // APP1
+                        if (ascii(payload, 0, 6) === 'Exif\0\0') {
+                            const ex = parseTiffExif(payload.subarray(6));
+                            if (ex.orientation) orientation = ex.orientation;
+                            if (ex.hasGps) hasGps = true;
+                            if (ex.hasThumbnail) hasThumbnail = true;
+                            foundTags.push(...ex.tags);
+                            segments.push('APP1 (EXIF)');
+                        } else if (ascii(payload, 0, 29).startsWith('http://ns.adobe.com/xap/1.0/')) {
+                            segments.push('APP1 (XMP)');
+                        } else {
+                            segments.push('APP1 (App)');
+                        }
+                        if (!strip) out.push(bytes.subarray(segStart, p));
+                        else if (opts.keepOrientation && orientation && orientation > 1 && orientation <= 8 && !insertedOrientation) {
+                            out.push(buildMinimalOrientationApp1(orientation));
+                            insertedOrientation = true;
+                        }
+                        continue;
+                    }
+
+                    if (marker === 0xE2) { // APP2 ICC profile
+                        segments.push('APP2 (ICC Profile)');
+                        if (!strip || opts.keepIcc) out.push(bytes.subarray(segStart, p));
+                        continue;
+                    }
+
+                    if (marker === 0xEB) { segments.push('APP11 (C2PA/JUMBF)'); if (!strip) out.push(bytes.subarray(segStart, p)); continue; }
+                    if (marker === 0xED) { segments.push('APP13 (IPTC/Photoshop)'); if (!strip) out.push(bytes.subarray(segStart, p)); continue; }
+                    if (marker === 0xFE) { segments.push('COM (Comment)'); if (!strip) out.push(bytes.subarray(segStart, p)); continue; }
+                    if (marker >= 0xE3 && marker <= 0xEF && marker !== 0xEE) {
+                        segments.push(`APP${marker - 0xE0}`);
+                        if (!strip) out.push(bytes.subarray(segStart, p));
+                        continue;
+                    }
+
+                    // Preserve APP0 (JFIF), APP14 (Adobe), DQT, DHT, SOFn, DRI, etc.
+                    out.push(bytes.subarray(segStart, p));
+                }
+
+                let outBytes = null;
+                if (strip) {
+                    const total = out.reduce((s, a) => s + a.length, 0);
+                    outBytes = new Uint8Array(total);
+                    let pos = 0;
+                    for (const chunk of out) { outBytes.set(chunk, pos); pos += chunk.length; }
+                }
+
+                return {
+                    bytes: outBytes,
+                    mime: 'image/jpeg',
+                    ext: 'jpg',
+                    hasGps,
+                    hasThumbnail,
+                    orientation,
+                    segments: [...new Set(segments)],
+                    tags: foundTags
+                };
+            }
+
+            // 4. PNG inspector & lossless chunk stripper
+            function processPng(bytes, strip, opts) {
+                const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                const out = [bytes.subarray(0, 8)];
+                const segments = [];
+                const foundTags = [];
+                let hasGps = false;
+                let orientation = null;
+                let p = 8;
+
+                const STRIP_ALWAYS = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME', 'caBX']);
+                const COLOR_CHUNKS = new Set(['iCCP', 'sRGB', 'gAMA', 'cHRM', 'cICP', 'pHYs']);
+
+                while (p + 12 <= bytes.length) {
+                    const len = dv.getUint32(p, false);
+                    const type = ascii(bytes, p + 4, 4);
+                    const end = p + 12 + len;
+                    if (end > bytes.length) break;
+
+                    if (type === 'eXIf') {
+                        const ex = parseTiffExif(bytes.subarray(p + 8, p + 8 + len));
+                        if (ex.hasGps) hasGps = true;
+                        if (ex.orientation) orientation = ex.orientation;
+                        foundTags.push(...ex.tags);
+                        segments.push('eXIf');
+                    } else if (STRIP_ALWAYS.has(type)) {
+                        segments.push(type);
+                    } else if (COLOR_CHUNKS.has(type)) {
+                        segments.push(`${type} (color/phys)`);
+                        if (!strip || opts.keepIcc) out.push(bytes.subarray(p, end));
+                        p = end;
+                        continue;
+                    }
+
+                    if (!strip || !STRIP_ALWAYS.has(type)) {
+                        out.push(bytes.subarray(p, end));
+                    }
+                    p = end;
+                    if (type === 'IEND') break;
+                }
+
+                let outBytes = null;
+                if (strip) {
+                    const total = out.reduce((s, a) => s + a.length, 0);
+                    outBytes = new Uint8Array(total);
+                    let pos = 0;
+                    for (const chunk of out) { outBytes.set(chunk, pos); pos += chunk.length; }
+                }
+
+                return { bytes: outBytes, mime: 'image/png', ext: 'png', hasGps, hasThumbnail: false, orientation, segments: [...new Set(segments)], tags: foundTags };
+            }
+
+            // 5. WebP RIFF inspector & lossless stripper (with VP8X flag sync & odd padding)
+            function processWebp(bytes, strip, opts) {
+                const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                const chunks = [];
+                const segments = [];
+                const foundTags = [];
+                let hasGps = false;
+                let orientation = null;
+                let vp8xIdx = -1;
+                let keptIcc = false;
+                let p = 12;
+
+                while (p + 8 <= bytes.length) {
+                    const fourcc = ascii(bytes, p, 4);
+                    const size = dv.getUint32(p + 4, true);
+                    const padded = size + (size & 1);
+                    if (p + 8 + size > bytes.length) break;
+                    const payload = bytes.subarray(p + 8, p + 8 + size);
+                    p += 8 + Math.min(padded, bytes.length - (p + 8));
+
+                    if (fourcc === 'EXIF') {
+                        segments.push('EXIF');
+                        const ex = parseTiffExif(payload.length >= 6 && ascii(payload, 0, 6) === 'Exif\0\0' ? payload.subarray(6) : payload);
+                        if (ex.hasGps) hasGps = true;
+                        if (ex.orientation) orientation = ex.orientation;
+                        foundTags.push(...ex.tags);
+                        if (strip) continue;
+                    } else if (fourcc === 'XMP ') {
+                        segments.push('XMP ');
+                        if (strip) continue;
+                    } else if (fourcc === 'ICCP') {
+                        segments.push('ICCP');
+                        if (strip && !opts.keepIcc) continue;
+                        keptIcc = true;
+                    } else if (fourcc === 'VP8X' && payload.length === 10) {
+                        vp8xIdx = chunks.length;
+                        chunks.push({ fourcc, payload: new Uint8Array(payload) });
+                        continue;
+                    }
+
+                    chunks.push({ fourcc, payload });
+                }
+
+                let outBytes = null;
+                if (strip) {
+                    if (vp8xIdx !== -1) {
+                        let flags = chunks[vp8xIdx].payload[0];
+                        flags &= ~0x08; // clear EXIF bit
+                        flags &= ~0x04; // clear XMP bit
+                        if (!keptIcc) flags &= ~0x20; // clear ICCP bit if stripped
+                        chunks[vp8xIdx].payload[0] = flags;
+                    }
+
+                    let bodyLen = 4; // "WEBP"
+                    for (const ch of chunks) bodyLen += 8 + ch.payload.length + (ch.payload.length & 1);
+                    outBytes = new Uint8Array(8 + bodyLen);
+                    const odv = new DataView(outBytes.buffer);
+                    outBytes.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
+                    odv.setUint32(4, bodyLen, true);
+                    outBytes.set([0x57, 0x45, 0x42, 0x50], 8); // "WEBP"
+
+                    let pos = 12;
+                    for (const ch of chunks) {
+                        for (let i = 0; i < 4; i++) outBytes[pos + i] = ch.fourcc.charCodeAt(i);
+                        odv.setUint32(pos + 4, ch.payload.length, true);
+                        outBytes.set(ch.payload, pos + 8);
+                        pos += 8 + ch.payload.length;
+                        if (ch.payload.length & 1) outBytes[pos++] = 0x00;
+                    }
+                }
+
+                return { bytes: outBytes, mime: 'image/webp', ext: 'webp', hasGps, hasThumbnail: false, orientation, segments: [...new Set(segments)], tags: foundTags };
+            }
+
+            // 6. Canvas re-encoding fallback (bakes EXIF orientation & drops all metadata)
+            async function reencodeViaCanvas(file, targetMime) {
+                const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+                const area = bitmap.width * bitmap.height;
+                if (area > MAX_SAFARI_CANVAS_PX) {
+                    setStatus(`Image area (${bitmap.width}×${bitmap.height}) exceeds iOS Safari's 16.7 MP canvas limit; lossless mode is recommended on mobile.`, true);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = bitmap.width;
+                canvas.height = bitmap.height;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) { bitmap.close(); throw new Error('Could not initialize 2D canvas context.'); }
+                ctx.drawImage(bitmap, 0, 0);
+                bitmap.close();
+
+                const blob = await new Promise((resolve, reject) =>
+                    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Canvas encoding failed.'))), targetMime, 0.92)
+                );
+                canvas.width = 0;
+                canvas.height = 0;
+                return new Uint8Array(await blob.arrayBuffer());
+            }
+
+            // Queue state & rendering
+            const records = [];
+
+            function cleanFileName(origName, ext) {
+                const base = origName.replace(/\.[^.]+$/, '');
+                return `${base}-clean.${ext}`;
+            }
+
+            function downloadRecord(rec) {
+                if (!rec.cleanBlob) return;
+                const url = URL.createObjectURL(rec.cleanBlob);
+                const a = el('a', { href: url, download: rec.cleanName });
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            function renderMetaBox(title, data) {
+                const list = el('div', { class: 'kv-list' });
+                if (data.segments.length) {
+                    list.appendChild(el('div', { class: 'kv-row' },
+                        el('span', { class: 'kv-k' }, 'Segments'),
+                        el('span', { class: 'kv-v' }, data.segments.join(', '))
+                    ));
+                }
+                for (const [k, v] of data.tags) {
+                    list.appendChild(el('div', { class: 'kv-row' },
+                        el('span', { class: 'kv-k' }, k),
+                        el('span', { class: 'kv-v nums' }, v)
+                    ));
+                }
+                if (!data.segments.length && !data.tags.length) {
+                    list.appendChild(el('span', { class: 'file-meta' }, 'No metadata tags detected.'));
+                }
+                return el('div', { class: 'diff-box' }, el('h3', {}, title), list);
+            }
+
+            function renderQueue() {
+                const q = $('queue');
+                q.replaceChildren();
+                const ready = records.filter(r => r.cleanBlob);
+                $('clearBtn').disabled = records.length === 0;
+                $('downloadAllBtn').disabled = ready.length === 0;
+
+                if (!records.length) {
+                    q.appendChild(el('p', { class: 'empty' }, 'No photos loaded yet. Select files above to compare before/after metadata.'));
+                    return;
+                }
+
+                for (const rec of records) {
+                    const pills = [];
+                    pills.push(el('span', { class: 'pill info' }, rec.format.toUpperCase()));
+                    if (rec.error) {
+                        pills.push(el('span', { class: 'pill err' }, 'Unsupported'));
+                    } else {
+                        if (rec.before.hasGps) pills.push(el('span', { class: 'pill err' }, 'GPS Found & Removed'));
+                        if (rec.before.hasThumbnail) pills.push(el('span', { class: 'pill warn' }, 'Thumbnail Removed'));
+                        if (rec.methodUsed) pills.push(el('span', { class: 'pill ok' }, rec.methodUsed));
+                    }
+
+                    const savedBytes = rec.cleanBytes ? rec.origSize - rec.cleanBytes.length : 0;
+                    const summary = rec.error
+                        ? rec.error
+                        : `${fmtBytes(rec.origSize)} → ${fmtBytes(rec.cleanBytes.length)} (${savedBytes >= 0 ? `-${fmtBytes(savedBytes)}` : `+${fmtBytes(-savedBytes)}`})`;
+
+                    const card = el('article', { class: 'file-card' },
+                        el('div', { class: 'file-head' },
+                            el('div', {},
+                                el('div', { class: 'file-name' }, rec.origName),
+                                el('div', { class: 'file-meta nums' }, summary),
+                                el('div', { class: 'pills' }, pills)
+                            ),
+                            rec.cleanBlob
+                                ? el('button', { type: 'button', class: 'btn-primary', onclick: () => downloadRecord(rec) }, 'Download clean')
+                                : null
+                        ),
+                        rec.error ? null : el('div', { class: 'diff-grid' },
+                            renderMetaBox('Before (original)', rec.before),
+                            renderMetaBox('After (verified output)', rec.after)
+                        )
+                    );
+                    q.appendChild(card);
+                }
+            }
+
+            async function handleFiles(fileList) {
+                const files = [...fileList];
+                if (!files.length) return;
+                const mode = $('stripMode').value;
+                const opts = {
+                    keepOrientation: $('keepOrientation').checked,
+                    keepIcc: $('keepIcc').checked
+                };
+
+                for (const file of files) {
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    const format = detectFormat(bytes);
+
+                    if (format === 'unknown' || format === 'avif') {
+                        records.push({ origName: file.name, format, origSize: bytes.length, error: `Format "${format}" is not supported for lossless scrubbing in this offline build.` });
+                        continue;
+                    }
+
+                    if (format === 'heic') {
+                        try {
+                            const outBytes = await reencodeViaCanvas(file, 'image/jpeg');
+                            records.push({
+                                origName: file.name,
+                                format: 'heic',
+                                origSize: bytes.length,
+                                cleanBytes: outBytes,
+                                cleanBlob: new Blob([outBytes], { type: 'image/jpeg' }),
+                                cleanName: cleanFileName(file.name, 'jpg'),
+                                methodUsed: 'Native Canvas → JPEG',
+                                before: { segments: ['ISO BMFF / HEIC container'], tags: [['Note', 'Decoded via native Safari HEVC codec']] },
+                                after: processJpeg(outBytes, false, opts)
+                            });
+                        } catch {
+                            records.push({
+                                origName: file.name,
+                                format: 'heic',
+                                origSize: bytes.length,
+                                error: 'This browser cannot natively decode HEIC (only Safari 17+ supports HEIC). Convert to JPEG/PNG first or use Safari.'
+                            });
+                        }
+                        continue;
+                    }
+
+                    const before = format === 'jpeg'
+                        ? processJpeg(bytes, false, opts)
+                        : format === 'png'
+                            ? processPng(bytes, false, opts)
+                            : processWebp(bytes, false, opts);
+
+                    try {
+                        let cleanBytes;
+                        let methodUsed;
+                        const mime = before.mime;
+                        const ext = before.ext;
+
+                        if (mode === 'canvas') {
+                            cleanBytes = await reencodeViaCanvas(file, mime);
+                            methodUsed = 'Canvas Re-encoded';
+                        } else {
+                            const res = format === 'jpeg'
+                                ? processJpeg(bytes, true, opts)
+                                : format === 'png'
+                                    ? processPng(bytes, true, opts)
+                                    : processWebp(bytes, true, opts);
+                            cleanBytes = res.bytes;
+                            methodUsed = 'Lossless Binary Strip';
+                        }
+
+                        const after = format === 'jpeg'
+                            ? processJpeg(cleanBytes, false, opts)
+                            : format === 'png'
+                                ? processPng(cleanBytes, false, opts)
+                                : processWebp(cleanBytes, false, opts);
+
+                        records.push({
+                            origName: file.name,
+                            format,
+                            origSize: bytes.length,
+                            cleanBytes,
+                            cleanBlob: new Blob([cleanBytes], { type: mime }),
+                            cleanName: cleanFileName(file.name, ext),
+                            methodUsed,
+                            before,
+                            after
+                        });
+                    } catch (err) {
+                        records.push({ origName: file.name, format, origSize: bytes.length, error: err.message || 'Processing failed.' });
+                    }
+                }
+
+                renderQueue();
+                const okCount = records.filter(r => r.cleanBlob).length;
+                setStatus(`Processed ${okCount} of ${records.length} file(s) locally.`);
+            }
+
+            // Wire events
+            const dz = $('dropzone');
+            const fi = $('fileInput');
+            dz.addEventListener('click', () => fi.click());
+            dz.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); }
+            });
+            fi.addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+
+            ['dragenter', 'dragover'].forEach(evt =>
+                dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.add('dragover'); })
+            );
+            ['dragleave', 'drop'].forEach(evt =>
+                dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.remove('dragover'); })
+            );
+            dz.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+
+            $('downloadAllBtn').addEventListener('click', () => {
+                const ready = records.filter(r => r.cleanBlob);
+                ready.forEach((rec, i) => setTimeout(() => downloadRecord(rec), i * 180));
+                setStatus(`Started ${ready.length} clean download(s).`);
+            });
+
+            $('clearBtn').addEventListener('click', () => {
+                records.length = 0;
+                renderQueue();
+                setStatus('Cleared queue.');
+            });
+        })();
+    </script>
+</body>
+
+</html>
